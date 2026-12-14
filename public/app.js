@@ -1627,6 +1627,25 @@ function showSecret(secret, title) {
   d.returnValue = ''; d.showModal();
 }
 $('#wh-new').addEventListener('click', () => webhookDialog(null));
+
+// ---------------- Info: what the service is for (home page) ----------------
+$('#v3-info').addEventListener('click', () => {
+  const d = $('#dialog');
+  $('#dialog-form').innerHTML = `<h2>What can I use playdesc for?</h2>
+    <p>playdesc helps you find the right people on LinkedIn, at the right time, and reach out to them with a personal message – sent from your own LinkedIn account.</p>
+    <ul class="info-list">
+      <li><strong>Who should I work on today?</strong> A short daily list of the people most worth contacting right now, with the reason and a ready-written message to each.</li>
+      <li><strong>Who viewed my profile?</strong> Relevant people who looked at your LinkedIn profile – a warm reason to get in touch.</li>
+      <li><strong>Who is talking about what we do?</strong> Contacts you watch who post, comment or react to topics that match your offer.</li>
+      <li><strong>Who should I reach out to next?</strong> New people on LinkedIn who fit your ideal customers, ranked by the AI, with a connection request to each.</li>
+      <li><strong>Follow up booked meetings.</strong> Import your call list, find the person and send a message – if you aren't connected yet, a connection request goes first and the message follows when they accept.</li>
+      <li><strong>Inbox and replies.</strong> Read your LinkedIn conversations and get a suggested reply based on everything known about the person.</li>
+    </ul>
+    <p class="small muted">The AI uses your <strong>Context</strong> (your offer, ideal customers and tone of voice) to pick people and write messages. Nothing is sent until you click <em>Send</em>, and messages only go out within your sending schedule and LinkedIn's daily limits.</p>
+    <div class="row"><button value="ok" class="primary">Got it</button></div>`;
+  d.onclose = () => {};
+  d.returnValue = ''; d.showModal();
+});
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);

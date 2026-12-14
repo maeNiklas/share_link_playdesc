@@ -434,6 +434,12 @@ button.ghost { background: transparent; border-color: transparent; color: var(--
 .v3 .main { background: #fff; }
 .v3-main { max-width: 900px; width: 100%; padding: 20px 18px 60px; }
 .v3-hello { font-size: 22px; margin: 4px 0 20px; }
+.v3-hello-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.v3-hello-row .v3-hello { margin-bottom: 14px; }
+.info-btn { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 13px; color: var(--text); background: #fff; border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 12px 6px 7px; cursor: pointer; margin: 4px 0 14px; }
+.info-btn:hover { border-color: var(--sky); box-shadow: 0 0 0 3px rgba(56, 189, 248, .2); }
+.info-i { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--sky-strong); color: #fff; font-weight: 700; font-size: 12px; font-style: italic; font-family: Georgia, serif; }
+.info-list { padding-left: 18px; display: grid; gap: 8px; margin: 12px 0; }
 .v3-tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
 .v3-task { white-space: normal; min-width: 0; font: inherit; color: inherit; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; padding: 18px; background: #fff; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .v3-task:hover { border-color: var(--sky); box-shadow: 0 0 0 3px rgba(56, 189, 248, .2); }
