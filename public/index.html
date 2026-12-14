@@ -15,6 +15,8 @@
 <body>
   <!-- Login -->
   <section id="login-view" class="login" hidden>
+    <div class="login-stack">
+    <button type="button" class="info-btn" id="login-info"><span class="info-i" aria-hidden="true">i</span>What is playdesc and what can I use it for?</button>
     <form id="login-form" class="login-card">
       <div class="brand"><img src="img/playdesc-logo.svg" alt="playdesc" class="logo"></div>
       <h1>Log in</h1>
@@ -24,6 +26,7 @@
       <button type="submit" class="primary block">Log in</button>
       <p class="error" id="login-error"></p>
     </form>
+    </div>
   </section>
 
   <!-- Accept an invitation -->
@@ -119,10 +122,7 @@
       <header class="crumb"><span class="sq c-ink" id="v3-crumb-sq">H</span><span id="v3-crumb-label">Home</span></header>
     <main class="v3-main">
       <section id="v3-home">
-        <div class="v3-hello-row">
-          <h1 class="v3-hello">Hi <span class="v3-first"></span>, what do you want to do?</h1>
-          <button type="button" class="info-btn" id="v3-info" title="What can I use playdesc for?"><span class="info-i" aria-hidden="true">i</span>What can I use playdesc for?</button>
-        </div>
+        <h1 class="v3-hello">Hi <span class="v3-first"></span>, what do you want to do?</h1>
         <div class="v3-tasks">
           <button class="v3-task" data-v3-task="all">
             <span class="sq c-sky big">★</span>

@@ -1628,22 +1628,43 @@ function showSecret(secret, title) {
 }
 $('#wh-new').addEventListener('click', () => webhookDialog(null));
 
-// ---------------- Info: what the service is for (home page) ----------------
-$('#v3-info').addEventListener('click', () => {
+// ---------------- Info: what the service is (login page) ----------------
+$('#login-info').addEventListener('click', () => {
   const d = $('#dialog');
-  $('#dialog-form').innerHTML = `<h2>What can I use playdesc for?</h2>
-    <p>playdesc helps you find the right people on LinkedIn, at the right time, and reach out to them with a personal message – sent from your own LinkedIn account.</p>
+  d.classList.add('info-wide');
+  $('#dialog-form').innerHTML = `<div class="info-dialog">
+    <h2>What is playdesc?</h2>
+    <p>playdesc is a sales assistant for LinkedIn. It works out <strong>who</strong> is worth contacting, <strong>why now</strong>, and writes a <strong>personal message</strong> to each person – which you then send from your own LinkedIn account. The aim is fewer, better conversations instead of mass outreach.</p>
+
+    <h3>What you can use it for</h3>
     <ul class="info-list">
-      <li><strong>Who should I work on today?</strong> A short daily list of the people most worth contacting right now, with the reason and a ready-written message to each.</li>
-      <li><strong>Who viewed my profile?</strong> Relevant people who looked at your LinkedIn profile – a warm reason to get in touch.</li>
-      <li><strong>Who is talking about what we do?</strong> Contacts you watch who post, comment or react to topics that match your offer.</li>
-      <li><strong>Who should I reach out to next?</strong> New people on LinkedIn who fit your ideal customers, ranked by the AI, with a connection request to each.</li>
-      <li><strong>Follow up booked meetings.</strong> Import your call list, find the person and send a message – if you aren't connected yet, a connection request goes first and the message follows when they accept.</li>
-      <li><strong>Inbox and replies.</strong> Read your LinkedIn conversations and get a suggested reply based on everything known about the person.</li>
+      <li><strong>Plan your day.</strong> <em>Who should I work on today?</em> gives you a short list of the 10–20 people most worth contacting right now, the reason for each, and a ready-written message.</li>
+      <li><strong>Follow up warm signals.</strong> See who viewed your profile, and which of your watched contacts post, comment on or react to topics that match what you sell – a natural reason to get in touch.</li>
+      <li><strong>Find new prospects.</strong> <em>Who should I reach out to next?</em> searches LinkedIn for people who fit your ideal customers (titles, industries, locations), lets the AI rank them and drafts a connection request to each.</li>
+      <li><strong>Follow up booked meetings.</strong> Import a call list from Excel or CSV, search for the person and send a message from a template. If you aren't connected yet, a connection request is sent first and the message goes out automatically when they accept.</li>
+      <li><strong>Handle replies.</strong> Read your LinkedIn conversations in one inbox and get a suggested reply based on everything known about the person and their company.</li>
+      <li><strong>Match companies to your network.</strong> Send in a company (for example from your CRM or a signal service) and see who in your team's network works there.</li>
+      <li><strong>Pass leads on.</strong> Send new connections to your CRM, Zapier, Make or n8n with webhooks, or use playdesc's data from Claude via the MCP connector.</li>
     </ul>
-    <p class="small muted">The AI uses your <strong>Context</strong> (your offer, ideal customers and tone of voice) to pick people and write messages. Nothing is sent until you click <em>Send</em>, and messages only go out within your sending schedule and LinkedIn's daily limits.</p>
-    <div class="row"><button value="ok" class="primary">Got it</button></div>`;
-  d.onclose = () => {};
+
+    <h3>How it works</h3>
+    <ul class="info-list">
+      <li><strong>Context.</strong> You describe your offer, ideal customers and tone of voice (or let playdesc read your website). The AI uses it to choose people and write messages that sound like you.</li>
+      <li><strong>Your own LinkedIn.</strong> Each user connects their own LinkedIn account through LinkupAPI's secure page – playdesc never sees your LinkedIn password.</li>
+      <li><strong>You stay in control.</strong> Nothing is sent until you click <em>Send</em>. You can edit every message first.</li>
+      <li><strong>Safe sending.</strong> Messages only go out within your sending schedule, and playdesc keeps track of LinkedIn's daily limits so your account isn't put at risk. People you've recently contacted are put in a cool-down so they aren't contacted again too soon.</li>
+    </ul>
+
+    <h3>Getting started</h3>
+    <ol class="info-list">
+      <li>Log in with the name and password you were given.</li>
+      <li>An admin adds the company's LinkupAPI key (once).</li>
+      <li>Connect your own LinkedIn account.</li>
+      <li>Add your Context – then open <em>Who should I work on today?</em></li>
+    </ol>
+    <div class="row"><button value="ok" class="primary">Got it</button></div>
+  </div>`;
+  d.onclose = () => d.classList.remove('info-wide');
   d.returnValue = ''; d.showModal();
 });
 $('#login-form').addEventListener('submit', async (e) => {
