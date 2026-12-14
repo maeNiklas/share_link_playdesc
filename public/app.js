@@ -1641,9 +1641,7 @@ $('#login-info').addEventListener('click', () => {
       <li><strong>Plan your day.</strong> <em>Who should I work on today?</em> gives you a short list of the 10–20 people most worth contacting right now, the reason for each, and a ready-written message.</li>
       <li><strong>Follow up warm signals.</strong> See who viewed your profile, and which of your watched contacts post, comment on or react to topics that match what you sell – a natural reason to get in touch.</li>
       <li><strong>Find new prospects.</strong> <em>Who should I reach out to next?</em> searches LinkedIn for people who fit your ideal customers (titles, industries, locations), lets the AI rank them and drafts a connection request to each.</li>
-      <li><strong>Follow up booked meetings.</strong> Import a call list from Excel or CSV, search for the person and send a message from a template. If you aren't connected yet, a connection request is sent first and the message goes out automatically when they accept.</li>
       <li><strong>Handle replies.</strong> Read your LinkedIn conversations in one inbox and get a suggested reply based on everything known about the person and their company.</li>
-      <li><strong>Match companies to your network.</strong> Send in a company (for example from your CRM or a signal service) and see who in your team's network works there.</li>
       <li><strong>Pass leads on.</strong> Send new connections to your CRM, Zapier, Make or n8n with webhooks, or use playdesc's data from Claude via the MCP connector.</li>
     </ul>
 
