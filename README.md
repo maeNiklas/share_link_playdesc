@@ -91,14 +91,12 @@ Administratörer väljer efter inloggning mellan **Meeting booked** (version 1, 
    | Variabel | Värde |
    |---|---|
    | `DATABASE_URL` | Anslutningssträngen från Supabase |
-   | `LINKUP_API_KEY` | API-nyckeln från LinkupAPI:s dashboard |
-   | `LINKUP_ACCOUNT_ID` | id:t för ditt LinkedIn-konto i LinkupAPI (se nedan) |
    | `APP_USERS` | `namn:lösenord`, flera separerade med semikolon, t.ex. `Niklas:hemligt1;Lisa:hemligt2` |
    | `SESSION_SECRET` | Lång slumpsträng (`openssl rand -hex 32`) |
    | `CRON_SECRET` | Lång slumpsträng, skyddar den dagliga kontrollen |
 
-   Vill du prova utan att något skickas till LinkedIn: sätt `LINKUP_MOCK=1` i stället för de två
-   LinkupAPI-variablerna.
+   LinkupAPI läggs **inte** in i Vercel. Den som installerar appen lägger själv in sin LinkupAPI-nyckel
+   i appen (se nedan). Vill du prova utan att något skickas till LinkedIn: sätt `LINKUP_MOCK=1`.
 3. **Gör en ny deploy** (miljövariabler gäller först efter deploy).
 4. **Släpp in bokaren och LinkupAPI**: om *Settings → Deployment Protection → Vercel Authentication* är
    påslaget måste man vara inloggad på Vercel för att nå appen. Stäng av det (appen har egen inloggning),
@@ -107,15 +105,12 @@ Administratörer väljer efter inloggning mellan **Meeting booked** (version 1, 
    registrerar då en webhook hos LinkupAPI för `accepted_invitation`, med signerade anrop.
    Signeringsnyckeln sparas i databasen.
 
-### LinkedIn-kontot i LinkupAPI
+### LinkupAPI-nyckeln
 
-`LINKUP_ACCOUNT_ID` får du när ditt LinkedIn-konto kopplas, antingen i LinkupAPI:s dashboard eller med
-anropet nedan, där `li_at` är din LinkedIn-sessionscookie. Om LinkedIn kräver tvåstegsverifiering svarar
-API:t med `checkpoint_required`; se LinkupAPI:s dokumentation för checkpoint-steget.
-
-```bash
-curl -X POST https://api.linkupapi.com/v2/login -H "x-api-key: DIN_NYCKEL" -H "content-type: application/json" -d '{"platform":"linkedin","login_token":"DIN_LI_AT_COOKIE","country":"SE"}'
-```
+Den här versionen har en enda kund och ingen kundadministration. LinkupAPI-nyckeln ligger inte i Vercel:
+första gången en administratör loggar in ber appen om nyckeln (den finns i LinkupAPI:s dashboard under
+*API keys*). Den kan bytas eller tas bort senare under **Settings → LinkupAPI**. Nyckeln sparas
+krypterad i databasen. Därefter kopplar var och en sitt eget LinkedIn-konto under **LinkedIn Setup**.
 
 ## Köra lokalt
 
@@ -129,7 +124,7 @@ npm install
 cp .env.example .env
 ```
 
-Fyll i `APP_USERS` och sätt `LINKUP_MOCK=1` (eller LinkupAPI-nycklarna) i `.env`, och starta:
+Fyll i `APP_USERS` och sätt `LINKUP_MOCK=1` i `.env` (eller lägg in din LinkupAPI-nyckel i appen efter inloggning), och starta:
 
 ```bash
 npm start

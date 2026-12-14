@@ -49,6 +49,12 @@
       <div class="brand"><img src="img/playdesc-logo.svg" alt="playdesc" class="logo"></div>
       <ol class="connect-steps"><li class="done">Account created</li><li class="current">Connect LinkedIn</li><li>Find people to contact</li></ol>
       <h1 id="connect-title">Connect your LinkedIn</h1>
+      <form id="connect-key" hidden>
+        <p class="muted">First, add your <strong>LinkupAPI key</strong>. playdesc talks to LinkedIn through <a href="https://linkupapi.com" target="_blank" rel="noopener">LinkupAPI</a> – create an account there and copy the key from its dashboard (<em>API keys</em>).</p>
+        <input type="password" id="connect-key-input" placeholder="Paste your LinkupAPI key" autocomplete="off">
+        <button type="submit" class="primary block" id="connect-key-save">Save and continue</button>
+      </form>
+      <p class="muted" id="connect-key-wait" hidden>An admin needs to add the LinkupAPI key under <strong>Settings</strong> before you can connect your LinkedIn.</p>
       <div id="connect-body">
         <p class="muted">playdesc finds the people worth contacting and sends your messages <strong>from your own LinkedIn account</strong>. Connect it first – it takes a minute.</p>
         <ul class="connect-points small">
@@ -82,7 +88,6 @@
   <div id="v3-view" class="shell v3" hidden>
     <aside class="sidebar">
       <div class="brand"><img src="img/playdesc-logo.svg" alt="playdesc" class="logo"></div>
-      <span class="cust-name" id="cust-name" hidden></span>
       <nav class="nav">
         <div class="nav-section">Tasks</div>
         <button data-v3-nav="home" class="active"><span class="sq c-ink">H</span>Home</button>
@@ -102,8 +107,6 @@
         <button data-v3-nav="linkedin" class="admin-only"><span class="sq c-blue">LI</span>LinkedIn Setup</button>
         <button data-v3-nav="webhooks" class="admin-only"><span class="sq c-orange">WH</span>Webhooks</button>
         <button data-v3-nav="users" class="admin-only"><span class="sq c-teal">U</span>Users</button>
-        <div class="nav-section platform-only" hidden>playdesc</div>
-        <a href="/admin" class="nav-link platform-only" hidden><span class="sq c-red">A</span>Admin – customers</a>
       </nav>
       <div class="sidebar-foot">
         <span class="chip warn v3-mock" hidden title="Nothing is sent to LinkedIn">Test mode</span>
@@ -112,7 +115,6 @@
       </div>
     </aside>
     <div class="main">
-      <div class="cust-banner" id="cust-banner" hidden><span>You're viewing <strong id="cust-banner-name"></strong>'s app as playdesc's admin.</span> <button id="cust-back">Back to <span id="cust-home-name">my company</span></button> <a href="/admin" id="cust-admin">Admin</a></div>
       <div class="trial-banner" id="trial-banner" hidden></div>
       <header class="crumb"><span class="sq c-ink" id="v3-crumb-sq">H</span><span id="v3-crumb-label">Home</span></header>
     <main class="v3-main">
@@ -317,9 +319,19 @@
         <section id="page-settings" class="v3-page" hidden>
           <div class="page-head">
             <h1>Settings</h1>
-            <p class="muted">When messages may be sent, AI providers and how messages are written.</p>
+            <p class="muted">Your LinkupAPI key, when messages may be sent, AI providers and how messages are written.</p>
           </div>
           <div class="settings-stack">
+            <form class="panel" id="linkup-panel">
+              <h2>LinkupAPI</h2>
+              <p class="small muted">playdesc talks to LinkedIn through <a href="https://linkupapi.com" target="_blank" rel="noopener">LinkupAPI</a>. Create an account there, copy your API key from LinkupAPI's dashboard (<em>API keys</em>) and paste it here. The key is stored encrypted and never shown again.</p>
+              <p class="small" id="linkup-status"></p>
+              <div class="row">
+                <input type="password" id="linkup-key" placeholder="Paste your LinkupAPI key" autocomplete="off">
+                <button type="submit" class="primary small" id="linkup-save">Save key</button>
+                <button type="button" class="small danger" id="linkup-remove" hidden>Remove key</button>
+              </div>
+            </form>
             <form class="panel sched-panel" id="sched-panel">
               <div class="sched-head">
                 <h2>Sending schedule</h2>

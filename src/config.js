@@ -55,15 +55,13 @@ function readConfig(env = process.env) {
   const mock = env.LINKUP_MOCK === '1' || env.LINKUP_MOCK === 'true';
   const databaseUrl = findDatabaseUrl(env);
   if (env.VERCEL && !databaseUrl) throw new Error('DATABASE_URL (Supabase) must be set.');
-  const missingLinkup = mock ? [] : ['LINKUP_API_KEY', 'LINKUP_ACCOUNT_ID'].filter((k) => !env[k]);
-  // Only these fixed accounts (APP_USERS) may open the platform admin. Default: the first one.
-  const platformAdmins = (env.PLATFORM_ADMINS ? env.PLATFORM_ADMINS.split(/[;,]/) : users.slice(0, 1).map((u) => u.name))
-    .map((s) => s.trim().toLowerCase()).filter(Boolean);
+  // LinkupAPI is not configured in Vercel in this version: an admin adds the key in the app
+  // (Settings → LinkupAPI), and it is stored encrypted in the database.
   return {
-    users, appPassword, sessionSecret, mock, databaseUrl, platformAdmins,
+    users, appPassword, sessionSecret, mock, databaseUrl,
     cronSecret: env.CRON_SECRET || '',
     pgliteDir: env.PGLITE_DIR ?? path.join(__dirname, '..', 'data', 'pglite'),
-    apiKey: env.LINKUP_API_KEY, accountId: env.LINKUP_ACCOUNT_ID, missingLinkup,
+    apiKey: null, accountId: null, missingLinkup: [],
     inviteExpiryDays: Number(env.INVITE_EXPIRY_DAYS) || 30,
     // Invitation emails (Resend). APP_URL is the address used in the links (default: the request's host).
     mailer: createMailer({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM, mock }),
@@ -75,7 +73,7 @@ function readConfig(env = process.env) {
 /** LinkupAPI keys missing: the app otherwise works, but anything involving LinkedIn gives a clear error. */
 function createUnconfiguredClient(missing, message) {
   const fail = async () => {
-    const e = new Error(message || `LinkupAPI is not connected yet – add ${missing.join(' and ')} in Vercel (or set LINKUP_MOCK=1 for test mode).`);
+    const e = new Error(message || 'LinkupAPI is not connected yet – an admin adds the LinkupAPI key under Settings → LinkupAPI.');
     e.status = 503;
     throw e;
   };
@@ -121,8 +119,8 @@ function makeContextFactory(config) {
     const ownsDefault = !Array.isArray(t.account_ids) || t.account_ids.includes(config.accountId);
     const accountId = t.main_account_id || (t.id === 1 && ownsDefault ? config.accountId : null);
     if (t.id === 1 && config.missingLinkup.length && !t.linkup_api_key) return createUnconfiguredClient(config.missingLinkup);
-    if (!apiKey) return createUnconfiguredClient(['LINKUP_API_KEY'], 'LinkupAPI is not connected for this account yet – contact playdesc.');
-    if (!accountId) return createUnconfiguredClient(['account'], 'No LinkedIn account is connected to this account yet – contact playdesc.');
+    if (!apiKey) return createUnconfiguredClient(['LINKUP_API_KEY']);
+    if (!accountId) return createUnconfiguredClient(['account'], 'No LinkedIn account is connected yet – connect one under LinkedIn Setup.');
     return createLinkupClient({ apiKey, accountId });
   }
 
@@ -198,7 +196,7 @@ function makeContextFactory(config) {
   getCtx.accountsOnKey = async (t) => {
     const { tenants } = await root();
     const base = keyClient(t, tenants);
-    if (!base) throw httpError(503, 'No LinkupAPI key – add LINKUP_API_KEY in Vercel or a key for this customer.');
+    if (!base) throw httpError(503, 'No LinkupAPI key yet – an admin adds it under Settings → LinkupAPI.');
     const { items } = await base.listAccounts();
     return (items || []).map((a) => ({
       id: a.account_id, name: a.account_name || a.account_id, platform: a.platform || 'linkedin',

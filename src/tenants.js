@@ -101,6 +101,12 @@ function createTenantsService({ db, secret, log = console.log }) {
     return get(t.id, { fresh: true });
   }
 
+  /** Forgets which LinkedIn accounts are pinned (after the LinkupAPI key changes); they are picked up again from the key. */
+  async function resetAccounts(id) {
+    await db.run('UPDATE platform.tenants SET account_ids = NULL, main_account_id = NULL WHERE id = $1', [id]);
+    invalidate();
+  }
+
   /** Gives a customer back its own default account (from Vercel) when its list is empty and no other customer has it. */
   async function reclaimDefault(t, accountId) {
     if (!accountId || !Array.isArray(t.account_ids) || t.account_ids.length) return t;
@@ -270,7 +276,7 @@ function createTenantsService({ db, secret, log = console.log }) {
   }
 
   return {
-    all, get, invalidate, create, update, remove, apiKeyOf, allowedAccounts, tenantForAccount, pinAccounts, reclaimDefault,
+    all, get, invalidate, create, update, remove, resetAccounts, apiKeyOf, allowedAccounts, tenantForAccount, pinAccounts, reclaimDefault,
     loginFor, nameTaken, setLogin, removeLogin,
     createInvite, listInvites, revokeInvite, renewInvite, markInviteEmail, inviteByToken, markInviteUsed,
   };

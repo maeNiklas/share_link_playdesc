@@ -148,8 +148,14 @@ async function startLinkedinConnect(reconnectAccountId) {
 async function showConnect() {
   showOnly('#connect-view');
   $('#connect-title').textContent = 'Connect your LinkedIn';
-  $('#connect-body').hidden = false;
   $('#connect-error').textContent = '';
+  // No LinkupAPI key yet: an admin adds it here first; everyone else waits for an admin.
+  const keyMissing = !state.me.linkup?.configured;
+  const admin = state.me.role === 'admin';
+  $('#connect-key').hidden = !(keyMissing && admin);
+  $('#connect-key-wait').hidden = !(keyMissing && !admin);
+  $('#connect-body').hidden = keyMissing;
+  if (keyMissing) { $('#connect-title').textContent = admin ? 'Add your LinkupAPI key' : 'Almost ready'; return; }
   try {
     const { unclaimed } = await api('/linkedin/me');
     $('#connect-claim').hidden = !unclaimed.length;
@@ -166,6 +172,20 @@ async function showConnect() {
   } catch { $('#connect-claim').hidden = true; }
 }
 $('#connect-go').addEventListener('click', () => startLinkedinConnect());
+$('#connect-key').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#connect-key-save');
+  btn.disabled = true;
+  $('#connect-error').textContent = '';
+  try {
+    const r = await api('/settings/linkup', { method: 'PUT', body: { apiKey: $('#connect-key-input').value } });
+    $('#connect-key-input').value = '';
+    if (r.warning) toast(r.warning, true); else toast('LinkupAPI key saved');
+    state.me = await api('/me');
+    showConnect();
+  } catch (err) { $('#connect-error').textContent = err.message; }
+  btn.disabled = false;
+});
 $('#connect-later').addEventListener('click', () => {
   try { sessionStorage.setItem('pd_li_later', '1'); } catch { /* ignoreras */ }
   showV3();
@@ -511,6 +531,34 @@ $('#mcp-addr-copy').addEventListener('click', () => { navigator.clipboard?.write
 $('#mcp-copy').addEventListener('click', () => { $('#mcp-link').select(); navigator.clipboard?.writeText($('#mcp-link').value); toast('Link copied'); });
 
 // ---------------- AI settings ----------------
+// ---------------- LinkupAPI key ----------------
+async function loadLinkupSettings() {
+  try {
+    const r = await api('/settings/linkup');
+    $('#linkup-status').innerHTML = r.mock ? '<span class="chip warn">Test mode</span> Nothing is sent to LinkedIn.'
+      : r.configured ? '<span class="chip ok">Key saved</span> Paste a new key below to replace it.' : '<span class="chip bad">No key yet</span> Nothing can reach LinkedIn until a key is added.';
+    $('#linkup-remove').hidden = !r.configured;
+  } catch (err) { $('#linkup-status').textContent = err.message; }
+}
+$('#linkup-panel').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#linkup-save');
+  btn.disabled = true;
+  try {
+    const r = await api('/settings/linkup', { method: 'PUT', body: { apiKey: $('#linkup-key').value } });
+    $('#linkup-key').value = '';
+    if (r.warning) toast(r.warning, true); else toast(r.accounts != null ? `Saved – ${r.accounts} ${r.accounts === 1 ? 'account' : 'accounts'} on this key` : 'Saved');
+    state.me = await api('/me');
+  } catch (err) { toast(err.message, true); }
+  btn.disabled = false;
+  loadLinkupSettings();
+});
+$('#linkup-remove').addEventListener('click', async () => {
+  if (!confirm('Remove the LinkupAPI key? Nothing can be sent to or read from LinkedIn until a new key is added.')) return;
+  try { await api('/settings/linkup', { method: 'DELETE' }); state.me = await api('/me'); toast('Key removed'); } catch (err) { toast(err.message, true); }
+  loadLinkupSettings();
+});
+
 async function loadAiSettings() {
   try {
     const c = await api('/v2/ai');
@@ -673,7 +721,7 @@ function showV3() {
   if (state.me.access?.locked) return showBilling();
   let later = false;
   try { later = sessionStorage.getItem('pd_li_later') === '1'; } catch { /* ignoreras */ }
-  if (state.me.linkedin?.needsConnect && !later) return showConnect();
+  if ((state.me.linkedin?.needsConnect || !state.me.linkup?.configured) && !later) return showConnect();
   const admin = state.me.role === 'admin';
   $('.v3-name').textContent = state.me.name;
   $('.v3-first').textContent = state.me.name.split(' ')[0];
@@ -682,19 +730,6 @@ function showV3() {
   $('.v3-mock').hidden = !state.me.mock;
   $('#change-password').hidden = !state.me.canChangePassword;
   $$('#v3-view .admin-only').forEach((el) => (el.hidden = !admin));
-  // Which customer's copy of the app this is; playdesc's admin can switch between them.
-  const cust = state.me.customer || { id: 1, name: '' };
-  const viewingOther = state.me.platformAdmin && cust.id !== 1;
-  $('#cust-name').textContent = cust.name;
-  $('#cust-name').hidden = !cust.name || (cust.id === 1 && !state.me.platformAdmin);
-  $$('#v3-view .platform-only').forEach((el) => (el.hidden = !state.me.platformAdmin));
-  $('#cust-banner').hidden = !viewingOther;
-  $('#cust-banner-name').textContent = cust.name;
-  $('#cust-home-name').textContent = state.me.home?.name || 'my company';
-  if (state.shownCustomer !== undefined && state.shownCustomer !== cust.id) {
-    try { sessionStorage.clear(); } catch { /* ignoreras */ }
-  }
-  state.shownCustomer = cust.id;
   showOnly('#v3-view');
   renderTrialBanner();
   let page = null; let task = null;
@@ -1019,7 +1054,7 @@ const V3_PAGES = {
   newcontacts: { section: 'page-newcontacts', load: () => openNewContacts() },
   context: { section: 'page-context', load: () => loadContext() },
   linkedin: { section: 'page-linkedin', load: () => loadLinkedinAccounts() },
-  settings: { section: 'page-settings', load: () => { loadSchedule(); loadAiSettings(); loadMcp(); } },
+  settings: { section: 'page-settings', load: () => { loadLinkupSettings(); loadSchedule(); loadAiSettings(); loadMcp(); } },
   webhooks: { section: 'page-webhooks', load: () => loadWebhooks() },
   users: { section: 'page-users', load: () => loadUsers() },
 };
@@ -1752,15 +1787,6 @@ $('#change-password').addEventListener('click', () => {
     try { await api('/me/password', { body: { current: b.current, password: b.password } }); toast('Password changed'); } catch (err) { toast(err.message, true); }
   };
   d.returnValue = ''; d.showModal();
-});
-
-// ---------------- Back to playdesc (playdesc's admin viewing a customer) ----------------
-$('#cust-back').addEventListener('click', async () => {
-  try {
-    await api('/admin/tenants/1/open', { body: {} });
-    state.me = await api('/me');
-    showV3();
-  } catch (err) { toast(err.message, true); }
 });
 
 // ---------------- Accept an invitation (/?invite=…) ----------------

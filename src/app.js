@@ -18,9 +18,7 @@ const { createWebsiteReader, websiteToContext } = require('./website');
  * Builds the Express app. getCtx() returns { db, linkup, outreach } (created once per process/cold start).
  * config: { users, appPassword, sessionSecret, cronSecret }
  */
-function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret, serveStatic = true, platformAdmins, mailer = createMailer(), appUrl = '', websiteReader = createWebsiteReader() }) {
-  const adminNames = (platformAdmins || users.slice(0, 1).map((u) => u.name)).map((n) => String(n).toLowerCase());
-  const isPlatformAdminName = (name) => adminNames.includes(String(name || '').toLowerCase());
+function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret, serveStatic = true, mailer = createMailer(), appUrl = '', websiteReader = createWebsiteReader() }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -327,13 +325,12 @@ function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret,
       const u = await db.get('SELECT id, name, role FROM users WHERE id = $1', [s.uid]);
       if (!u) return { status: 401, error: 'This account no longer exists.' };
       if (tenant.status !== 'active') return { status: 403, error: 'This account is paused. Contact playdesc.' };
-      account = { id: u.id, name: u.name, role: u.role, fixed: false, platformAdmin: false };
+      account = { id: u.id, name: u.name, role: u.role, fixed: false };
     } else {
       if (users.length && !envUser(s.name)) return { status: 401, error: 'This account no longer exists.' };
-      const platformAdmin = users.length > 0 && isPlatformAdminName(s.name);
-      // Fixed accounts belong to playdesc; only the platform admin can open other customers.
-      if (tid !== 1 && !platformAdmin) return { status: 401, error: 'Not logged in.' };
-      account = { id: null, name: s.name, role: 'admin', fixed: true, platformAdmin };
+      // This version has a single customer: fixed accounts (APP_USERS) only ever belong to it.
+      if (tid !== 1) return { status: 401, error: 'Not logged in.' };
+      account = { id: null, name: s.name, role: 'admin', fixed: true };
     }
     return { account, tenantId: tid, tenant, session: s };
   }
@@ -348,7 +345,7 @@ function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret,
     req.user = r.account.name;
     // A customer that has to pay by card and has no active subscription only reaches the payment pages.
     req.access = accessFor(r.tenant);
-    if (req.access.locked && !r.account.platformAdmin && !/^\/(me|billing\/)/.test(req.path)) {
+    if (req.access.locked && !/^\/(me|billing\/)/.test(req.path)) {
       return res.status(402).json({ error: 'Payment is required to keep using playdesc.', paymentRequired: true });
     }
     next();
@@ -370,15 +367,14 @@ function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret,
     const { linkup, db, linkedin } = await getCtx(req.tenantId);
     const webhook = await db.get("SELECT value, updated_at FROM settings WHERE key = 'webhook_url'");
     const myLinkedin = await linkedin.mine(linkedin.userKeyOf(req.account));
-    // Everyone starts by connecting their own LinkedIn – except playdesc's admin looking at a customer.
-    const viewingCustomer = req.account.platformAdmin && req.tenantId !== 1;
+    // Everyone starts by connecting their own LinkedIn – once a LinkupAPI key has been added.
+    const linkupReady = !!linkup.mock || !!req.tenant.linkup_api_key;
     res.json({
       name: req.user, role: req.account.role, canChangePassword: !req.account.fixed,
-      customer: { id: req.tenant.id, name: req.tenant.name }, platformAdmin: req.account.platformAdmin,
-      linkedin: { accounts: myLinkedin, needsConnect: !myLinkedin.length && !viewingCustomer },
-      home: req.account.platformAdmin ? { id: 1, name: ((await (await getCtx.root()).tenants.get(1)) || {}).name || '' } : null,
+      linkup: { configured: linkupReady },
+      linkedin: { accounts: myLinkedin, needsConnect: linkupReady && !myLinkedin.length },
       billing: billingFor(req.tenant),
-      access: { ...req.access, locked: req.access.locked && !req.account.platformAdmin, stripeReady: (await (await getCtx.root()).billing.status()).configured },
+      access: { ...req.access, stripeReady: (await (await getCtx.root()).billing.status()).configured },
       mock: !!linkup.mock, inviteNoteMax: INVITE_NOTE_MAX, webhook: webhook ? { url: webhook.value, since: webhook.updated_at } : null,
     });
   }));
@@ -926,15 +922,7 @@ function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret,
     res.json(await outgoing.retry(toId(req.params.id)));
   }));
 
-  // ---------- Platform admin: customers (only playdesc's platform admin) ----------
-  const requirePlatformAdmin = (req, res, next) => (req.account.platformAdmin ? next() : res.status(403).json({ error: 'Only the playdesc admin can do this.' }));
-  const publicTenant = (t) => ({
-    id: t.id, name: t.name, status: t.status, createdAt: t.created_at, createdBy: t.created_by,
-    accountIds: t.account_ids, mainAccountId: t.main_account_id, ownLinkupKey: !!t.linkup_api_key, own: t.id === 1,
-    plan: t.plan || 'paid', contactName: t.contact_name || '', contactEmail: t.contact_email || '', notes: t.notes || '',
-    billing: billingFor(t), paidFrom: t.paid_from || '', billingMethod: t.billing_method || 'invoice', access: accessFor(t),
-    stripeCustomer: !!t.stripe_customer_id,
-  });
+  // ---------- Helpers for invitations ----------
   const originOf = (req) => appUrl || `${isHttps(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 
   /** Emails an invitation link (when it has an address) and remembers whether it went out. */
@@ -951,143 +939,6 @@ function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret,
     return { invite, link, email: { sent: !!email.sent, error: email.error || null, to: invite.email || null, skipped: !!email.skipped } };
   }
 
-  app.get('/api/admin/tenants', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants, db: rootDb } = await getCtx.root();
-    const counts = await rootDb.all('SELECT tenant_id, COUNT(*)::int AS n FROM platform.logins GROUP BY tenant_id');
-    const invites = await rootDb.all('SELECT tenant_id, COUNT(*)::int AS n FROM platform.invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > now() GROUP BY tenant_id');
-    const byT = (rows, id) => (rows.find((r) => r.tenant_id === id) || {}).n || 0;
-    const list = [];
-    for (const t of await tenants.all({ fresh: true })) {
-      let lastLogin = null;
-      try { lastLogin = (await (await getCtx(t.id)).db.get('SELECT MAX(last_login_at) AS at FROM users')).at; } catch { /* schema missing */ }
-      list.push({ ...publicTenant(t), users: byT(counts, t.id) + (t.id === 1 ? users.length : 0), pendingInvites: byT(invites, t.id), lastLogin });
-    }
-    res.json({ tenants: list, me: req.user, current: req.tenantId, pricing: PRICING });
-  }));
-
-  app.get('/api/admin/stripe', requirePlatformAdmin, wrap(async (req, res) => {
-    const { billing } = await getCtx.root();
-    res.json(await billing.status());
-  }));
-  app.post('/api/admin/stripe/webhook', requirePlatformAdmin, wrap(async (req, res) => {
-    const { billing } = await getCtx.root();
-    res.json(await billing.setupWebhook(`${originOf(req)}/api/webhooks/stripe`));
-  }));
-
-  app.post('/api/admin/tenants', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    const b = req.body || {};
-    const t = await tenants.create({ name: b.name, by: req.user, plan: b.plan, contactName: b.contactName, contactEmail: b.contactEmail, notes: b.notes });
-    // The contact person becomes the customer's first admin and gets the invitation by email.
-    let invitation = null;
-    if (t.contact_email) {
-      const inv = await tenants.createInvite(t.id, { email: t.contact_email, name: t.contact_name, role: 'admin' }, req.user);
-      invitation = await deliverInvite(req, inv, { newCustomer: true, send: b.sendInvite !== false });
-    }
-    res.json({ tenant: publicTenant(t), invitation, emailConfigured: mailer.configured });
-  }));
-
-  // Customers still on the old "every account" setting get an explicit list first, so moving or
-  // showing accounts always works on fixed lists that can't overlap.
-  const pinLegacyTenants = async (tenants) => {
-    for (const o of await tenants.all()) {
-      if (!Array.isArray(o.account_ids)) await getCtx(o.id).catch(() => {});
-    }
-  };
-
-  app.get('/api/admin/tenants/:id/mcp', requirePlatformAdmin, wrap(async (req, res) => {
-    res.json({ connectors: (await (await mcpTokens()).list(toId(req.params.id))).map((c) => mcpOut(req, c)) });
-  }));
-  app.post('/api/admin/tenants/:id/mcp', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    if (!(await tenants.get(toId(req.params.id), { fresh: true }))) throw httpError(404, 'Customer not found.');
-    res.json(await mcpCreate(req, toId(req.params.id)));
-  }));
-  app.delete('/api/admin/tenants/:id/mcp/:cid', requirePlatformAdmin, wrap(async (req, res) => {
-    if (!(await (await mcpTokens()).revoke(toId(req.params.id), toId(req.params.cid)))) throw httpError(404, 'Connector not found.');
-    res.json({ ok: true });
-  }));
-
-  app.get('/api/admin/tenants/:id', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    await pinLegacyTenants(tenants);
-    const t = await tenants.get(toId(req.params.id), { fresh: true });
-    if (!t) throw httpError(404, 'Customer not found.');
-    const ctx = await getCtx(t.id);
-    const userRows = await ctx.db.all('SELECT id, name, role, created_by, created_at, last_login_at FROM users ORDER BY lower(name)');
-    const invites = await tenants.listInvites(t.id);
-    let accounts = [];
-    let accountsError = null;
-    try {
-      const all = await tenants.all();
-      const sameKey = (o) => !!o.linkup_api_key === !!t.linkup_api_key && (!o.linkup_api_key || tenants.apiKeyOf(o) === tenants.apiKeyOf(t));
-      accounts = (await getCtx.accountsOnKey(t)).map((a) => {
-        const owners = all.filter((o) => sameKey(o) && Array.isArray(o.account_ids) && o.account_ids.includes(a.id)).map((o) => o.name);
-        return { ...a, usedBy: owners };
-      });
-    } catch (err) { accountsError = err.message; }
-    res.json({
-      tenant: publicTenant(t),
-      users: [...(t.id === 1 ? users.map((u) => ({ name: u.name, role: 'admin', fixed: true })) : []), ...userRows],
-      invites, accounts, accountsError,
-      ai: await ctx.ai.publicConfig().then((c) => ({ own: c.claude.configured || c.openai.configured, shared: c.shared })).catch(() => null),
-    });
-  }));
-
-  app.put('/api/admin/tenants/:id', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    await pinLegacyTenants(tenants);
-    const id = toId(req.params.id);
-    const b = req.body || {};
-    let accountsOnKey;
-    if (b.accountIds !== undefined && b.accountIds !== null && b.linkupApiKey === undefined) {
-      try { accountsOnKey = new Set((await getCtx.accountsOnKey(await tenants.get(id, { fresh: true }))).map((a) => a.id)); } catch { accountsOnKey = undefined; }
-    }
-    const t = await tenants.update(id, b, { accountsOnKey });
-    if (b.accountIds !== undefined) { try { await (await getCtx.root()).billing.syncQuantity(t.id); } catch (err) { console.error('Stripe quantity:', err.message); } }
-    res.json({ tenant: publicTenant(t) });
-  }));
-
-  app.delete('/api/admin/tenants/:id', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    await tenants.remove(toId(req.params.id), (req.body || {}).confirm);
-    res.json({ ok: true });
-  }));
-
-  app.post('/api/admin/tenants/:id/invites', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    const inv = await tenants.createInvite(toId(req.params.id), req.body || {}, req.user);
-    res.json(await deliverInvite(req, inv, { send: (req.body || {}).send !== false }));
-  }));
-
-  app.post('/api/admin/tenants/:id/linkedin/:accountId/disconnect', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    const t = await tenants.get(toId(req.params.id), { fresh: true });
-    if (!t) throw httpError(404, 'Customer not found.');
-    const { linkedin } = await getCtx(t.id);
-    res.json(await linkedin.disconnect({ account: { name: req.user, role: 'admin' }, accountId: String(req.params.accountId).slice(0, 100) }));
-  }));
-
-  app.post('/api/admin/invites/:id/resend', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    const inv = await tenants.renewInvite(toId(req.params.id));
-    res.json(await deliverInvite(req, inv));
-  }));
-
-  app.delete('/api/admin/invites/:id', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    await tenants.revokeInvite(toId(req.params.id));
-    res.json({ ok: true });
-  }));
-
-  // Open a customer's app as its admin (to set up Context, check lists …). Back to playdesc with id 1.
-  app.post('/api/admin/tenants/:id/open', requirePlatformAdmin, wrap(async (req, res) => {
-    const { tenants } = await getCtx.root();
-    const t = await tenants.get(toId(req.params.id), { fresh: true });
-    if (!t) throw httpError(404, 'Customer not found.');
-    setSession(req, res, { name: req.account.name, tid: t.id });
-    res.json({ ok: true, customer: t.name });
-  }));
 
   // ---------- Invitations within the customer (its admins invite colleagues by email) ----------
   app.get('/api/invites', requireAdmin, wrap(async (req, res) => {
@@ -1376,6 +1227,31 @@ function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret,
   }));
 
   // ---------- Settings: connect the LinkupAPI webhook ----------
+  // ---------- LinkupAPI key (each installation adds its own; stored encrypted) ----------
+  app.get('/api/settings/linkup', requireAdmin, wrap(async (req, res) => {
+    const { linkup } = await getCtx(req.tenantId);
+    res.json({ configured: !!req.tenant.linkup_api_key, mock: !!linkup.mock });
+  }));
+  app.put('/api/settings/linkup', requireAdmin, wrap(async (req, res) => {
+    const key = String((req.body || {}).apiKey || '').trim();
+    if (!key) throw httpError(400, 'Paste your LinkupAPI key.');
+    const { tenants } = await getCtx.root();
+    const before = await tenants.get(req.tenantId, { fresh: true });
+    await tenants.update(req.tenantId, { linkupApiKey: key });
+    // A new key can mean other LinkedIn accounts: let the app pick up the accounts on the new key.
+    if (tenants.apiKeyOf(before) !== key) await tenants.resetAccounts(req.tenantId);
+    // Check the key against LinkupAPI so a typo shows up at once.
+    let accounts = null; let warning = null;
+    try { accounts = (await getCtx.accountsOnKey(await tenants.get(req.tenantId, { fresh: true }))).length; } catch (err) { warning = `Saved, but LinkupAPI didn't accept it: ${err.message}`; }
+    res.json({ configured: true, accounts, warning });
+  }));
+  app.delete('/api/settings/linkup', requireAdmin, wrap(async (req, res) => {
+    const { tenants } = await getCtx.root();
+    await tenants.update(req.tenantId, { linkupApiKey: '' });
+    await tenants.resetAccounts(req.tenantId);
+    res.json({ configured: false });
+  }));
+
   app.post('/api/settings/webhook', wrap(async (req, res) => {
     const { db, linkup } = await getCtx(req.tenantId);
     const origin = `${isHttps(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
@@ -1392,7 +1268,6 @@ function createApp({ getCtx, users = [], appPassword, sessionSecret, cronSecret,
 
   // ---------- Static files (locally; on Vercel public/ is served directly) and errors ----------
   if (serveStatic) {
-    app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
     app.use(express.static(path.join(__dirname, '..', 'public')));
   }
 
